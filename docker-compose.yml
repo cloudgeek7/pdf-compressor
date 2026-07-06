@@ -1,0 +1,32 @@
+version: "3.8"
+
+services:
+  pdf-tools:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pdf-tools:latest
+    container_name: pdf-tools
+    ports:
+      - "8000:8000"
+    volumes:
+      # Persist job files across container restarts
+      - pdf_workdir:/app/workdir
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2g        # Large PDFs can be RAM-hungry
+          cpus: "2.0"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  pdf_workdir:
+    driver: local

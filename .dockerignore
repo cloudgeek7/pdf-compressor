@@ -1,0 +1,16 @@
+# No need in image
+.git/
+.gitignore
+.dockerignore
+*.md
+workdir/
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.env.*
+.idea/
+.vscode/

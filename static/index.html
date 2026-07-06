@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF Tools — Compress &amp; Convert</title>
+  <style>
+    /* ── Reset & tokens ─────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #f5f5f7;
+      --surface:     #ffffff;
+      --surface2:    #f9f9fb;
+      --border:      #d2d2d7;
+      --border-focus:#0071e3;
+      --text:        #1d1d1f;
+      --text2:       #6e6e73;
+      --primary:     #0071e3;
+      --primary-h:   #0077ed;
+      --success:     #34c759;
+      --error:       #ff3b30;
+      --warning:     #ff9f0a;
+      --radius:      14px;
+      --radius-sm:   8px;
+      --shadow:      0 2px 10px rgba(0,0,0,.08);
+      --shadow-lg:   0 8px 40px rgba(0,0,0,.14);
+      --transition:  .18s ease;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    /* ── Layout ─────────────────────────────────────────────── */
+    .app { max-width: 780px; margin: 0 auto; padding: 0 20px 60px; }
+
+    header {
+      text-align: center;
+      padding: 48px 0 32px;
+    }
+    header h1 { font-size: 2rem; font-weight: 700; letter-spacing: -.5px; }
+    header p  { color: var(--text2); margin-top: 6px; }
+
+    /* ── Tabs ────────────────────────────────────────────────── */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 5px;
+      margin-bottom: 28px;
+      box-shadow: var(--shadow);
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 10px 16px;
+      border: none;
+      background: transparent;
+      border-radius: calc(var(--radius) - 4px);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text2);
+      cursor: pointer;
+      transition: background var(--transition), color var(--transition);
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+    .tab-btn:not(.active):hover { background: var(--bg); color: var(--text); }
+
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    /* ── Card ────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+    }
+    .card h3 { font-size: 15px; font-weight: 600; margin-bottom: 16px; }
+
+    /* ── Drop zone ───────────────────────────────────────────── */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 48px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color var(--transition), background var(--transition);
+      background: var(--surface2);
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: var(--primary);
+      background: #f0f7ff;
+    }
+    .drop-icon { font-size: 3rem; margin-bottom: 12px; line-height: 1; }
+    .drop-title { font-size: 1.05rem; font-weight: 600; }
+    .drop-sub   { color: var(--text2); margin-top: 4px; font-size: 14px; }
+    .drop-sub .link {
+      color: var(--primary);
+      cursor: pointer;
+      text-decoration: underline;
+      background: none;
+      border: none;
+      font: inherit;
+      padding: 0;
+    }
+    .drop-hint { font-size: 12px; color: var(--text2); margin-top: 8px; }
+
+    /* ── File info bar ───────────────────────────────────────── */
+    .file-info-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      margin-bottom: 20px;
+    }
+    .file-info-bar .file-icon { font-size: 1.6rem; flex-shrink: 0; }
+    .file-info-bar .file-meta { flex: 1; min-width: 0; }
+    .file-info-bar .file-name {
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .file-info-bar .file-size { font-size: 13px; color: var(--text2); }
+    .file-info-bar .clear-btn {
+      flex-shrink: 0;
+      background: none;
+      border: none;
+      color: var(--text2);
+      cursor: pointer;
+      font-size: 18px;
+      line-height: 1;
+      padding: 4px;
+      border-radius: 50%;
+      transition: background var(--transition), color var(--transition);
+    }
+    .file-info-bar .clear-btn:hover { background: #fee; color: var(--error); }
+
+    /* ── Preset grid ─────────────────────────────────────────── */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 600px) { .preset-grid { grid-template-columns: repeat(3, 1fr); } }
+
+    .preset-card {
+      border: 2px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 8px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color var(--transition), background var(--transition);
+      background: var(--surface2);
+      user-select: none;
+    }
+    .preset-card:hover { border-color: var(--primary); }
+    .preset-card.selected {
+      border-color: var(--primary);
+      background: #f0f7ff;
+    }
+    .preset-card .preset-icon { font-size: 1.4rem; margin-bottom: 4px; }
+    .preset-card .preset-name { font-size: 13px; font-weight: 600; display: block; }
+    .preset-card .preset-badge {
+      font-size: 11px;
+      color: var(--text2);
+      display: block;
+      margin-top: 2px;
+    }
+    .preset-card.selected .preset-badge { color: var(--primary); }
+
+    /* ── Custom panel ────────────────────────────────────────── */
+    .custom-panel {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .slider-row:last-child { margin-bottom: 0; }
+    .slider-row label { width: 180px; font-size: 13px; flex-shrink: 0; }
+    .slider-row .val { font-weight: 600; color: var(--primary); }
+    .slider-row input[type=range] { flex: 1; cursor: pointer; accent-color: var(--primary); }
+    .mode-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text2);
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .mode-toggle input { cursor: pointer; accent-color: var(--primary); }
+    .mode-toggle strong { color: var(--text); }
+
+    /* ── Buttons ─────────────────────────────────────────────── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 24px;
+      border-radius: var(--radius-sm);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: background var(--transition), opacity var(--transition), transform .1s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+    .btn-primary { background: var(--primary); color: #fff; width: 100%; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-h); }
+    .btn-secondary {
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover:not(:disabled) { background: var(--bg); }
+    .btn-download {
+      background: var(--success);
+      color: #fff;
+      width: 100%;
+      text-decoration: none;
+    }
+    .btn-download:hover { background: #2db84d; }
+
+    /* ── Progress ────────────────────────────────────────────── */
+    .progress-panel { text-align: center; padding: 8px 0; }
+    .progress-bar {
+      height: 8px;
+      background: var(--border);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--primary);
+      border-radius: 99px;
+      width: 0%;
+      transition: width .3s ease;
+    }
+    .progress-text { font-size: 13px; color: var(--text2); }
+
+    /* ── Result panel ────────────────────────────────────────── */
+    .result-panel {}
+    .size-comparison {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+    .size-box {
+      text-align: center;
+      padding: 16px 20px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      min-width: 110px;
+    }
+    .size-box.highlight {
+      border-color: var(--success);
+      background: #f0fdf4;
+    }
+    .size-label { display: block; font-size: 12px; color: var(--text2); margin-bottom: 4px; }
+    .size-value { display: block; font-size: 1.2rem; font-weight: 700; }
+    .size-value.saved { color: var(--success); }
+    .size-arrow { font-size: 1.4rem; color: var(--text2); }
+    .result-actions { display: flex; flex-direction: column; gap: 10px; }
+
+    /* ── Image list (convert tab) ────────────────────────────── */
+    .image-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 16px;
+      max-height: 400px;
+      overflow-y: auto;
+    }
+    .image-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      cursor: grab;
+      transition: box-shadow var(--transition), opacity var(--transition);
+      user-select: none;
+    }
+    .image-item:active { cursor: grabbing; }
+    .image-item.dragging { opacity: .4; }
+    .image-item.drag-over-item { box-shadow: 0 0 0 2px var(--primary); }
+    .image-thumb {
+      width: 48px; height: 48px;
+      border-radius: 6px;
+      object-fit: cover;
+      flex-shrink: 0;
+      background: var(--border);
+    }
+    .image-item .item-name {
+      flex: 1;
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .image-item .item-size { font-size: 12px; color: var(--text2); flex-shrink: 0; }
+    .image-item .remove-btn {
+      background: none;
+      border: none;
+      color: var(--text2);
+      cursor: pointer;
+      font-size: 16px;
+      padding: 4px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      transition: background var(--transition), color var(--transition);
+    }
+    .image-item .remove-btn:hover { background: #fee; color: var(--error); }
+    .drag-hint { font-size: 12px; color: var(--text2); text-align: center; margin-bottom: 8px; }
+
+    /* ── Convert options ─────────────────────────────────────── */
+    .options-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 500px) { .options-row { grid-template-columns: 1fr; } }
+    .option-group label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+    .option-group .val { color: var(--primary); font-weight: 600; }
+    .option-group input[type=range] { width: 100%; cursor: pointer; accent-color: var(--primary); }
+
+    /* ── Error banner ────────────────────────────────────────── */
+    .error-banner {
+      background: #fff0f0;
+      border: 1px solid #ffd0ce;
+      color: var(--error);
+      border-radius: var(--radius-sm);
+      padding: 12px 16px;
+      font-size: 14px;
+      margin-bottom: 12px;
+    }
+
+    /* ── Utility ─────────────────────────────────────────────── */
+    [hidden] { display: none !important; }
+    .mt-12 { margin-top: 12px; }
+    .text-center { text-align: center; }
+    .add-more-btn {
+      width: 100%;
+      padding: 10px;
+      border: 2px dashed var(--border);
+      border-radius: var(--radius-sm);
+      background: none;
+      color: var(--text2);
+      cursor: pointer;
+      font-size: 14px;
+      transition: border-color var(--transition), color var(--transition);
+    }
+    .add-more-btn:hover { border-color: var(--primary); color: var(--primary); }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── Header ────────────────────────────────────────────── -->
+  <header>
+    <h1>📄 PDF Tools</h1>
+    <p>Compress PDFs and convert images to PDF — fast, private, no uploads to third parties.</p>
+  </header>
+
+  <!-- ── Tab navigation ────────────────────────────────────── -->
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="compress" role="tab">🗜️ Compress PDF</button>
+    <button class="tab-btn"        data-tab="convert"  role="tab">🖼️ Images → PDF</button>
+  </nav>
+
+  <!-- ════════════════════════════════════════════════════════ -->
+  <!-- TAB: Compress PDF                                        -->
+  <!-- ════════════════════════════════════════════════════════ -->
+  <section id="compress-tab" class="tab-pane active" role="tabpanel">
+
+    <!-- Step 1: Upload -->
+    <div class="card" id="compress-upload-card">
+      <div class="drop-zone" id="compress-drop">
+        <div class="drop-icon">📄</div>
+        <p class="drop-title">Drop your PDF here</p>
+        <p class="drop-sub">or <button class="link" id="compress-browse">browse files</button></p>
+        <p class="drop-hint">PDF files up to 500 MB</p>
+      </div>
+      <input type="file" id="compress-file-input" accept=".pdf" hidden />
+    </div>
+
+    <!-- Step 2: Options (shown after file selected) -->
+    <div class="card" id="compress-options-card" hidden>
+      <div id="compress-error" class="error-banner" hidden></div>
+
+      <!-- File info bar -->
+      <div class="file-info-bar">
+        <span class="file-icon">📄</span>
+        <div class="file-meta">
+          <div class="file-name" id="compress-fname">—</div>
+          <div class="file-size" id="compress-fsize">—</div>
+        </div>
+        <button class="clear-btn" id="compress-clear" title="Remove file">✕</button>
+      </div>
+
+      <!-- Preset selector -->
+      <h3>Compression Level</h3>
+      <div class="preset-grid" id="compress-preset-grid">
+        <!-- Injected by JS from /api/presets -->
+      </div>
+
+      <!-- Custom panel -->
+      <div id="custom-panel" hidden>
+        <div class="custom-panel">
+          <div class="slider-row">
+            <label>Image width <span class="val" id="width-val">900</span> px</label>
+            <input type="range" id="custom-width" min="200" max="2500" step="50" value="900" />
+          </div>
+          <div class="slider-row">
+            <label>JPEG quality <span class="val" id="quality-val">60</span>%</label>
+            <input type="range" id="custom-quality" min="10" max="95" step="5" value="60" />
+          </div>
+          <div class="mode-toggle">
+            <input type="checkbox" id="render-mode" />
+            <span><strong>Render mode</strong> — rasterises entire page (text becomes pixels, works on any PDF)</span>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="compress-btn">🗜️ Compress PDF</button>
+    </div>
+
+    <!-- Step 3: Progress -->
+    <div class="card" id="compress-progress-card" hidden>
+      <div class="progress-panel">
+        <div class="progress-bar"><div class="progress-fill" id="compress-fill"></div></div>
+        <p class="progress-text">
+          Processing page <strong id="compress-cur">0</strong> of <strong id="compress-tot">0</strong>…
+        </p>
+      </div>
+    </div>
+
+    <!-- Step 4: Result -->
+    <div class="card" id="compress-result-card" hidden>
+      <div class="size-comparison">
+        <div class="size-box">
+          <span class="size-label">Original</span>
+          <span class="size-value" id="res-original">—</span>
+        </div>
+        <span class="size-arrow">→</span>
+        <div class="size-box highlight">
+          <span class="size-label">Compressed</span>
+          <span class="size-value" id="res-compressed">—</span>
+        </div>
+        <div class="size-box">
+          <span class="size-label">Saved</span>
+          <span class="size-value saved" id="res-saved">—</span>
+        </div>
+      </div>
+      <div class="result-actions">
+        <a class="btn btn-download" id="compress-download" href="#">⬇ Download Compressed PDF</a>
+        <button class="btn btn-secondary" id="compress-again">Compress Another PDF</button>
+      </div>
+    </div>
+
+  </section><!-- /compress-tab -->
+
+  <!-- ════════════════════════════════════════════════════════ -->
+  <!-- TAB: Images → PDF                                        -->
+  <!-- ════════════════════════════════════════════════════════ -->
+  <section id="convert-tab" class="tab-pane" role="tabpanel">
+
+    <!-- Step 1: Upload -->
+    <div class="card" id="convert-upload-card">
+      <div class="drop-zone" id="convert-drop">
+        <div class="drop-icon">🖼️</div>
+        <p class="drop-title">Drop images here</p>
+        <p class="drop-sub">or <button class="link" id="convert-browse">browse files</button></p>
+        <p class="drop-hint">JPG · PNG · WEBP · BMP · TIFF · GIF · up to 300 files</p>
+      </div>
+      <input type="file" id="convert-file-input"
+             accept=".jpg,.jpeg,.png,.webp,.bmp,.tiff,.tif,.gif"
+             multiple hidden />
+    </div>
+
+    <!-- Step 2: Image list + options -->
+    <div class="card" id="convert-options-card" hidden>
+      <div id="convert-error" class="error-banner" hidden></div>
+
+      <h3>Images <small id="img-count" style="font-weight:400;color:var(--text2)"></small></h3>
+      <p class="drag-hint">Drag rows to reorder · click ✕ to remove</p>
+      <div class="image-list" id="image-list"></div>
+
+      <input type="file" id="add-more-input"
+             accept=".jpg,.jpeg,.png,.webp,.bmp,.tiff,.tif,.gif"
+             multiple hidden />
+      <button class="add-more-btn" id="add-more-btn">+ Add more images</button>
+
+      <!-- Quality & width sliders -->
+      <div class="options-row mt-12">
+        <div class="option-group">
+          <label>JPEG quality: <span class="val" id="conv-quality-val">85</span>%</label>
+          <input type="range" id="conv-quality" min="30" max="98" step="1" value="85" />
+        </div>
+        <div class="option-group">
+          <label>Max image width: <span class="val" id="conv-width-val">2000</span> px</label>
+          <input type="range" id="conv-width" min="400" max="4000" step="100" value="2000" />
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="convert-btn">📄 Convert to PDF</button>
+    </div>
+
+    <!-- Step 3: Progress -->
+    <div class="card" id="convert-progress-card" hidden>
+      <div class="progress-panel">
+        <div class="progress-bar"><div class="progress-fill" id="convert-fill"></div></div>
+        <p class="progress-text">
+          Processing image <strong id="convert-cur">0</strong> of <strong id="convert-tot">0</strong>…
+        </p>
+      </div>
+    </div>
+
+    <!-- Step 4: Result -->
+    <div class="card" id="convert-result-card" hidden>
+      <div class="size-comparison">
+        <div class="size-box">
+          <span class="size-label">Images</span>
+          <span class="size-value" id="conv-res-count">—</span>
+        </div>
+        <span class="size-arrow">→</span>
+        <div class="size-box highlight">
+          <span class="size-label">PDF size</span>
+          <span class="size-value" id="conv-res-size">—</span>
+        </div>
+        <div class="size-box">
+          <span class="size-label">Pages</span>
+          <span class="size-value" id="conv-res-pages">—</span>
+        </div>
+      </div>
+      <div class="result-actions">
+        <a class="btn btn-download" id="convert-download" href="#">⬇ Download PDF</a>
+        <button class="btn btn-secondary" id="convert-again">Convert More Images</button>
+      </div>
+    </div>
+
+  </section><!-- /convert-tab -->
+
+</div><!-- /app -->
+
+<script src="/static/app.js"></script>
+</body>
+</html>
