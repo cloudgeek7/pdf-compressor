@@ -72,7 +72,7 @@ Runs entirely on your machine — no files are sent to any third-party service.
 ### Option 1 — Docker (recommended)
 
 ```bash
-git clone https://github.com/your-username/pdf-compressor.git
+git clone hhttps://github.com/cloudgeek7/pdf-compressor.git
 cd pdf-compressor
 docker compose up --build
 ```
@@ -86,7 +86,7 @@ Open **http://localhost:8000** in your browser.
 **Requirements:** Python 3.10+
 
 ```bash
-git clone https://github.com/your-username/pdf-compressor.git
+git clone https://github.com/cloudgeek7/pdf-compressor.git
 cd pdf-compressor
 
 pip install -r requirements.txt
