@@ -124,8 +124,8 @@ function handleCompressFile(file) {
     showCompressError("Please select a PDF file.");
     return;
   }
-  if (file.size > 500 * 1024 * 1024) {
-    showCompressError("File is larger than 500 MB.");
+  if (file.size > 2 * 1024 * 1024 * 1024) {
+    showCompressError("File is larger than 2 GB.");
     return;
   }
   state.compress.file = file;
@@ -234,6 +234,7 @@ $("#add-more-input").addEventListener("change", (e) => {
 });
 
 const ALLOWED_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif", ".gif"]);
+const MAX_IMAGE_COUNT = 1500;
 
 function addImages(files) {
   const errors = [];
@@ -243,8 +244,8 @@ function addImages(files) {
       errors.push(f.name);
       return;
     }
-    if (state.convert.files.length >= 300) {
-      errors.push(`${f.name} (max 300 files reached)`);
+    if (state.convert.files.length >= MAX_IMAGE_COUNT) {
+      errors.push(`${f.name} (max ${MAX_IMAGE_COUNT} files reached)`);
       return;
     }
     state.convert.files.push({
@@ -316,13 +317,23 @@ function setupItemDrag(el, list) {
     el.classList.remove("dragging");
     list.querySelectorAll(".image-item").forEach((i) => i.classList.remove("drag-over-item"));
     dragSrcEl = null;
-    // Sync state.convert.files to new DOM order
-    const newOrder = [];
-    list.querySelectorAll(".image-item").forEach((i) => {
-      newOrder.push(state.convert.files[Number(i.dataset.idx)]);
-    });
+
+    // The dragged DOM node is already in its new position (dragover moved
+    // it). Resync state + row numbers/dataset.idx in place — avoid a full
+    // renderImageList() rebuild, which would recreate every thumbnail and
+    // stall at 1000+ rows.
+    const rows = [...list.querySelectorAll(".image-item")];
+    const newOrder = rows.map((row) => state.convert.files[Number(row.dataset.idx)]);
     state.convert.files = newOrder;
-    renderImageList();
+
+    rows.forEach((row, idx) => {
+      row.dataset.idx = idx;
+      const nameEl = row.querySelector(".item-name");
+      const item = newOrder[idx];
+      nameEl.textContent = `${idx + 1}. ${item.name}`;
+      const removeBtn = row.querySelector(".remove-btn");
+      removeBtn.dataset.idx = idx;
+    });
   });
   el.addEventListener("dragover", (e) => {
     e.preventDefault();

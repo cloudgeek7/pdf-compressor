@@ -34,10 +34,12 @@ from processor import PRESETS, compress_pdf_file, images_to_pdf_file
 WORK_DIR = Path("workdir")
 WORK_DIR.mkdir(parents=True, exist_ok=True)
 
-MAX_PDF_SIZE = 500 * 1024 * 1024   # 500 MB
-MAX_IMAGE_SIZE = 500 * 1024 * 1024  # 500 MB total across all images
-MAX_IMAGE_COUNT = 300
+MAX_PDF_SIZE = 2 * 1024 * 1024 * 1024      # 2 GB
+MAX_IMAGE_SIZE = 8 * 1024 * 1024 * 1024    # 8 GB total across all images
+MAX_IMAGE_COUNT = 1500
 JOB_TTL = 3600  # seconds before job files are cleaned up
+
+UPLOAD_CHUNK_SIZE = 1024 * 1024  # 1 MB — streamed to disk, never fully buffered in RAM
 
 ALLOWED_IMAGE_EXTS = {
     ".jpg", ".jpeg", ".png", ".webp",
@@ -114,6 +116,28 @@ def _progress_cb(job_id: str):
     return _cb
 
 
+async def _stream_to_disk(upload: UploadFile, dest: Path, max_size: int, cleanup_dir: Path) -> int:
+    """
+    Write an UploadFile to disk in chunks, never buffering the whole
+    file in memory. Aborts (and removes cleanup_dir) if max_size is exceeded.
+    Returns the number of bytes written.
+    """
+    size = 0
+    with open(dest, "wb") as out:
+        while True:
+            chunk = await upload.read(UPLOAD_CHUNK_SIZE)
+            if not chunk:
+                break
+            size += len(chunk)
+            if size > max_size:
+                out.close()
+                shutil.rmtree(cleanup_dir, ignore_errors=True)
+                gb = max_size / (1024 ** 3)
+                raise HTTPException(413, f"File too large (max {gb:.1f} GB).")
+            out.write(chunk)
+    return size
+
+
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
@@ -140,22 +164,22 @@ async def compress_endpoint(
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(400, "Only PDF files are accepted.")
 
-    content = await file.read()
-    if len(content) > MAX_PDF_SIZE:
-        raise HTTPException(413, "File too large (max 500 MB).")
-    if len(content) < 8:
-        raise HTTPException(400, "File appears to be empty or corrupt.")
-
-    # Validate it's a real PDF
-    if not content.startswith(b"%PDF"):
-        raise HTTPException(400, "File does not appear to be a valid PDF.")
-
     job_id = str(uuid.uuid4())
     job_dir = WORK_DIR / job_id
     job_dir.mkdir()
 
     input_path = job_dir / "input.pdf"
-    input_path.write_bytes(content)
+    size = await _stream_to_disk(file, input_path, MAX_PDF_SIZE, job_dir)
+
+    if size < 8:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        raise HTTPException(400, "File appears to be empty or corrupt.")
+
+    with open(input_path, "rb") as f:
+        header = f.read(4)
+    if header != b"%PDF":
+        shutil.rmtree(job_dir, ignore_errors=True)
+        raise HTTPException(400, "File does not appear to be a valid PDF.")
 
     # Resolve compression parameters
     if preset == "custom":
@@ -171,7 +195,7 @@ async def compress_endpoint(
         dpi = p.get("dpi", 72)
 
     output_path = job_dir / "output.pdf"
-    _new_job(job_id, len(content), 0)
+    _new_job(job_id, size, 0)
 
     def run() -> None:
         try:
@@ -215,19 +239,18 @@ async def convert_endpoint(
     job_dir = WORK_DIR / job_id
     job_dir.mkdir()
 
-    # Save files with collision-safe names
+    # Save files with collision-safe names, streaming each to disk
     saved: dict[str, Path] = {}
     total_bytes = 0
     for i, f in enumerate(files):
-        content = await f.read()
-        total_bytes += len(content)
-        if total_bytes > MAX_IMAGE_SIZE:
-            shutil.rmtree(job_dir, ignore_errors=True)
-            raise HTTPException(413, "Total upload size too large (max 500 MB).")
-        ext = Path(f.filename).suffix.lower()
         safe_name = f"{i:04d}_{f.filename}"
         p = job_dir / safe_name
-        p.write_bytes(content)
+        remaining = MAX_IMAGE_SIZE - total_bytes
+        if remaining <= 0:
+            shutil.rmtree(job_dir, ignore_errors=True)
+            raise HTTPException(413, f"Total upload size too large (max {MAX_IMAGE_SIZE // (1024**3)} GB).")
+        file_size = await _stream_to_disk(f, p, remaining, job_dir)
+        total_bytes += file_size
         saved[f.filename] = p
 
     # Respect user-supplied order

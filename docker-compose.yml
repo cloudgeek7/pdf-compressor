@@ -18,7 +18,10 @@ services:
     deploy:
       resources:
         limits:
-          memory: 2g        # Large PDFs can be RAM-hungry
+          # 6 GB headroom for 2 GB PDF uploads / 1000+ image batches plus
+          # PyMuPDF & Pillow working buffers. Raise further if you routinely
+          # process files near the upper end of these limits.
+          memory: 6g
           cpus: "2.0"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/')"]

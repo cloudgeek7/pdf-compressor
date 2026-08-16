@@ -13,7 +13,7 @@ Runs entirely on your machine — no files are sent to any third-party service.
 ## Features
 
 ### 🗜️ Compress PDF
-- Upload any PDF up to **500 MB**
+- Upload any PDF up to **2 GB**
 - Choose from 5 compression levels:
 
 | Preset | Mode | Image Width | JPEG Quality | Typical Reduction |
@@ -29,7 +29,7 @@ Runs entirely on your machine — no files are sent to any third-party service.
 - **Render** — rasterises every page at target DPI. Works on any PDF type; text becomes pixels.
 
 ### 🖼️ Images → PDF
-- Accepts **JPG, PNG, WEBP, BMP, TIFF, GIF** (up to 300 files)
+- Accepts **JPG, PNG, WEBP, BMP, TIFF, GIF** (up to 1500 files)
 - Drag to **reorder** pages before converting
 - Configurable JPEG quality and max image width
 - Each image fits proportionally inside A4 — never upscaled
@@ -131,7 +131,7 @@ pdf-compressor/
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `file` | file | required | PDF file (max 500 MB) |
+| `file` | file | required | PDF file (max 2 GB) |
 | `preset` | string | `balanced` | `extreme`, `high`, `balanced`, `quality`, `custom` |
 | `custom_width` | int | 900 | Image width in px (only when `preset=custom`) |
 | `custom_quality` | int | 60 | JPEG quality 10–95 (only when `preset=custom`) |
@@ -188,10 +188,14 @@ pdf-compressor/
 
 | Constant | Default | Description |
 |----------|---------|-------------|
-| `MAX_PDF_SIZE` | 500 MB | Maximum PDF upload size |
-| `MAX_IMAGE_SIZE` | 500 MB | Maximum total image upload size |
-| `MAX_IMAGE_COUNT` | 300 | Maximum images per conversion job |
+| `MAX_PDF_SIZE` | 2 GB | Maximum PDF upload size |
+| `MAX_IMAGE_SIZE` | 8 GB | Maximum total image upload size |
+| `MAX_IMAGE_COUNT` | 1500 | Maximum images per conversion job |
 | `JOB_TTL` | 3600 s | Seconds before job files are auto-deleted |
+
+Uploads are streamed to disk in 1 MB chunks (`UPLOAD_CHUNK_SIZE`) rather than
+buffered fully in memory, so a 2 GB PDF or a 1000+ image batch never needs to
+fit in RAM all at once.
 
 ---
 
@@ -207,7 +211,13 @@ docker run -p 8000:8000 -v pdf_workdir:/app/workdir pdf-tools:latest
 ### docker-compose.yml highlights
 
 - Persistent named volume for job files
-- 2 GB memory limit (configurable for very large PDFs)
+- 6 GB memory limit — headroom for 2 GB PDF uploads / 1000+ image batches
+  plus PyMuPDF & Pillow working buffers (raise further if you routinely
+  process files near the upper end of these limits)
+- Single Uvicorn worker (`--workers 1`) — this is a self-hosted, typically
+  single-user tool; a second worker would double worst-case memory (each
+  process can buffer a multi-GB job independently) for no real concurrency
+  benefit here
 - Health check via HTTP
 - `restart: unless-stopped`
 
@@ -215,7 +225,8 @@ docker run -p 8000:8000 -v pdf_workdir:/app/workdir pdf-tools:latest
 
 ## Real-world benchmark
 
-Tested on a 494 MB photo PDF (180 pages, each a 2252×4000 JPEG):
+Tested on a 494 MB photo PDF (180 pages, each a 2252×4000 JPEG). Upload
+limits have since been raised to 2 GB / 1500 images — see [Limits](#limits-defined-in-mainpy) above.
 
 | Preset | Output size | Reduction |
 |--------|------------|-----------|
